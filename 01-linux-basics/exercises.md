@@ -457,3 +457,193 @@ sudo ss -tulpn
 3. সাধারণত `22`।
 
 </details>
+
+---
+
+## সেশন ৭: systemd ও সার্ভিস ম্যানেজমেন্ট
+
+### টাস্ক ১: nginx দিয়ে হাত পাকানো
+
+```bash
+sudo apt update && sudo apt install -y nginx
+systemctl status nginx --no-pager
+sudo systemctl stop nginx
+curl -I http://localhost          # কী হয়?
+sudo systemctl start nginx
+curl -I http://localhost
+systemctl is-enabled nginx
+```
+
+### টাস্ক ২: নিজের সার্ভিস
+
+```bash
+sudo mkdir -p /opt/myapp
+echo "<h1>My App</h1>" | sudo tee /opt/myapp/index.html
+sudo tee /etc/systemd/system/myapp.service > /dev/null <<'UNIT'
+[Unit]
+Description=My demo web app
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/myapp
+ExecStart=/usr/bin/python3 -m http.server 5000 --bind 127.0.0.1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now myapp
+curl http://127.0.0.1:5000
+```
+
+### টাস্ক ৩: ক্র্যাশ ও নিজে থেকে চালু হওয়া
+
+```bash
+systemctl show -p MainPID myapp
+sudo systemctl kill -s SIGKILL myapp
+sleep 7
+systemctl show -p MainPID myapp      # PID বদলেছে?
+sudo journalctl -u myapp -n 15 --no-pager
+```
+
+### টাস্ক ৪: ভেঙে ঠিক করা
+
+`ExecStart`-এ `python3` বদলে `python33` করো, তারপর `daemon-reload` ও `restart` দাও। `status` ও `journalctl` থেকে কারণ বের করে ঠিক করো।
+
+```bash
+sudo nano /etc/systemd/system/myapp.service
+sudo systemctl daemon-reload
+sudo systemctl restart myapp
+systemctl status myapp --no-pager
+```
+
+### টাস্ক ৫: পরিষ্কার করা
+
+```bash
+sudo systemctl disable --now myapp
+sudo rm /etc/systemd/system/myapp.service
+sudo rm -r /opt/myapp
+sudo systemctl daemon-reload
+```
+
+### চেকপয়েন্ট প্রশ্ন
+
+1. `start` আর `enable`-এর পার্থক্য কী?
+2. সার্ভিস ফাইল বদলানোর পর কোন কমান্ড দিতে হয়?
+3. ভুল `ExecStart`-এ কোন status দেখা যায়?
+
+<details>
+<summary><b>উত্তর</b></summary>
+
+1. `start` এখন চালায়, `enable` বুটের সময় চালানোর ব্যবস্থা করে।
+2. `sudo systemctl daemon-reload`, তারপর `restart`।
+3. `203/EXEC`।
+
+</details>
+
+---
+
+## সেশন ৮: SSH
+
+`user` ও `10.0.0.5`-এর জায়গায় নিজের ল্যাব VM-এর ইউজার ও IP বসাও।
+
+### টাস্ক ১: Key দিয়ে লগইন (নিজের কম্পিউটার থেকে)
+
+```bash
+ssh-keygen -t ed25519 -C "lab"      # আগের key থাকলে ওভাররাইট কোরো না
+ssh-copy-id user@10.0.0.5
+ssh user@10.0.0.5
+```
+
+### টাস্ক ২: config ও ফাইল পাঠানো
+
+`~/.ssh/config`-এ `Host lab` যোগ করো (নোটের ৮.৩ দেখো), তারপর:
+
+```bash
+ssh lab "hostname && df -h"
+echo "hello" > hello.txt
+scp hello.txt lab:/tmp/
+ssh lab "cat /tmp/hello.txt"
+```
+
+### টাস্ক ৩: সুরক্ষা (ল্যাব VM-এ)
+
+⚠️ একটি SSH সেশন খোলা রেখে কাজ করো।
+
+```bash
+echo -e "PasswordAuthentication no\nPermitRootLogin no" | sudo tee /etc/ssh/sshd_config.d/00-hardening.conf
+sudo sshd -t && sudo systemctl restart ssh
+sudo sshd -T | grep -Ei "passwordauth|permitroot"
+```
+
+এরপর **নতুন** টার্মিনাল থেকে `ssh lab` দিয়ে যাচাই করো।
+
+### চেকপয়েন্ট প্রশ্ন
+
+1. কোন key সার্ভারে থাকে?
+2. `sshd -t` কেন চালাবে?
+
+<details>
+<summary><b>উত্তর</b></summary>
+
+1. public key।
+2. কনফিগে ভুল থাকলে restart-এর আগেই ধরা পড়ে।
+
+</details>
+
+---
+
+## সেশন ৯: মিনি প্রজেক্ট "Broken Server"
+
+> ⚠️ শুধু **ল্যাব VM**-এ চালাবে। স্ক্রিপ্টটি nginx বন্ধ করে ইচ্ছা করে কিছু ভুল তৈরি করে।
+
+### ধাপ ১: সার্ভার নষ্ট করা
+
+স্ক্রিপ্ট: [scripts/broken-lab.sh](scripts/broken-lab.sh) (চ্যালেঞ্জ উপভোগ করতে চাইলে আগে খুলে পড়ো না)
+
+```bash
+git clone https://github.com/programmer-naeem/devops-learning-journey.git
+cd devops-learning-journey/01-linux-basics
+sudo apt update && sudo apt install -y nginx
+sudo bash scripts/broken-lab.sh break
+```
+
+### ধাপ ২: লক্ষ্য
+
+নিচের দুটিই সফল হতে হবে, আর রিবুটের পরেও:
+
+```bash
+curl http://localhost:8080/          # "Static site OK"
+curl http://localhost:8080/app/      # "App OK"
+```
+
+<details>
+<summary><b>ইঙ্গিত (আটকে গেলে একটা একটা করে পড়ো)</b></summary>
+
+1. nginx চালু হচ্ছে না? `sudo nginx -t`
+2. `403`? `/var/log/nginx/error.log` ও `namei -l`
+3. `502`? অ্যাপ সার্ভিস `labapp` চলছে কি?
+4. অ্যাপ চলছে তবু `502`? nginx কোন পোর্টে পাঠাচ্ছে, অ্যাপ কোন পোর্টে শুনছে?
+5. রিবুটের পর চালু থাকবে তো?
+
+</details>
+
+<details>
+<summary><b>সমাধান</b></summary>
+
+1. `/etc/nginx/sites-available/broken-lab`-এ `listen` লাইনের শেষে `;` যোগ করো।
+2. `sudo chmod 755 /var/www/broken-lab`
+3. `/etc/systemd/system/labapp.service`-এ `python33` বদলে `python3`, তারপর `daemon-reload`।
+4. nginx কনফিগে `5001` বদলে `5000`।
+5. `sudo systemctl enable --now labapp` এবং `sudo nginx -t && sudo systemctl restart nginx`
+
+</details>
+
+### ধাপ ৩: পরিষ্কার করা
+
+```bash
+sudo bash scripts/broken-lab.sh clean
+```
