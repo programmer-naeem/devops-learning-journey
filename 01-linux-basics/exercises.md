@@ -229,3 +229,231 @@ ls -l /var/www
 6. `current` আগে থেকে থাকায় ব্যাকআপটা `current/current-<timestamp>/` হিসেবে ভেতরে কপি হয়। লাইভ সাইট তখনও v2-ই থেকে যায়, অর্থাৎ রোলব্যাক আসলে হয় না।
 
 </details>
+
+---
+
+## সেশন ৩: খোঁজা ও ফিল্টার করা
+
+### টাস্ক ১: প্র্যাকটিসের ডেটা বানানো
+
+নিচের পুরো অংশ একবারে কপি করে চালাও:
+
+```bash
+mkdir -p ~/lab/search/logs && cd ~/lab/search
+cat > logs/app.log <<'LOG'
+10:00 INFO  10.0.0.5 Application started
+10:01 ERROR 10.0.0.7 Database connection failed
+10:02 WARN  10.0.0.5 Slow response
+10:03 error 10.0.0.7 Timeout
+10:04 INFO  10.0.0.9 Request completed
+10:05 ERROR 10.0.0.7 Database connection failed
+LOG
+touch logs/old.log logs/temp.tmp
+touch -d "10 days ago" logs/old.log
+```
+
+### টাস্ক ২: `find`
+
+```bash
+find . -name "*.log"
+find . -type d
+find . -type f -mtime +7
+find . -name "*.tmp"            # আগে দেখো
+find . -name "*.tmp" -delete    # তারপর মোছো
+```
+
+### টাস্ক ৩: `grep`
+
+```bash
+grep "ERROR" logs/app.log
+grep -i "error" logs/app.log
+grep -ic "error" logs/app.log
+grep -v "INFO" logs/app.log
+grep -rn "Timeout" .
+grep -E "ERROR|WARN" logs/app.log
+```
+
+### টাস্ক ৪: Pipe
+
+```bash
+grep -i "error" logs/app.log | awk '{print $3}' | sort | uniq -c | sort -nr
+cut -d: -f1 /etc/passwd | sort | head
+grep -i "error" logs/app.log > errors.txt && wc -l errors.txt
+```
+
+### চেকপয়েন্ট প্রশ্ন
+
+1. `grep "ERROR"` আর `grep -i "error"`-এ লাইন সংখ্যা আলাদা কেন?
+2. কোন IP থেকে সবচেয়ে বেশি error এসেছে, কয়টি?
+3. `uniq -c`-এর আগে `sort` কেন লাগে?
+
+<details>
+<summary><b>উত্তর</b></summary>
+
+1. প্রথমটি শুধু বড় হাতের `ERROR` খোঁজে (২টি), `-i` দিলে `error`-ও ধরে (৩টি)।
+2. `10.0.0.7`, ৩টি।
+3. `uniq` শুধু পাশাপাশি থাকা একই লাইন মেলায়।
+
+</details>
+
+---
+
+## সেশন ৪: ইউজার ও পারমিশন
+
+### টাস্ক ১: ইউজার
+
+```bash
+id
+sudo adduser devuser          # একটি শক্ত পাসওয়ার্ড দাও
+id devuser
+sudo groupadd webteam
+sudo usermod -aG webteam devuser
+groups devuser
+```
+
+### টাস্ক ২: পারমিশন
+
+```bash
+mkdir -p ~/lab/perm && cd ~/lab/perm
+echo 'echo "Hello from script"' > hello.sh
+ls -l hello.sh
+./hello.sh                # কী হয়?
+chmod +x hello.sh
+./hello.sh
+echo "secret" > secret.txt
+chmod 600 secret.txt
+ls -l
+```
+
+### টাস্ক ৩: অন্য ইউজার পড়তে পারে কি না
+
+```bash
+sudo mkdir -p /srv/permlab
+echo "db-password" | sudo tee /srv/permlab/config.txt
+sudo chown root:webteam /srv/permlab/config.txt
+sudo chmod 640 /srv/permlab/config.txt
+cat /srv/permlab/config.txt                    # কী হয়?
+sudo -u devuser cat /srv/permlab/config.txt    # কী হয়?
+namei -l /srv/permlab/config.txt
+```
+
+### টাস্ক ৪: পরিষ্কার করা
+
+```bash
+sudo rm -r /srv/permlab
+sudo deluser --remove-home devuser
+sudo groupdel webteam
+```
+
+### চেকপয়েন্ট প্রশ্ন
+
+1. প্রথমবার `./hello.sh` কেন চলে না?
+2. `640` মানে কে কী পারে?
+3. টাস্ক ৩-এ তুমি পড়তে পারলে না, অথচ `devuser` পারল কেন?
+
+<details>
+<summary><b>উত্তর</b></summary>
+
+1. `x` (চালানোর) অনুমতি নেই।
+2. মালিক পড়া ও লেখা, গ্রুপ শুধু পড়া, বাকিরা কিছুই না।
+3. ফাইলের গ্রুপ `webteam`, আর `devuser` সেই গ্রুপে আছে। তোমার ইউজার ওই গ্রুপে নেই।
+
+</details>
+
+---
+
+## সেশন ৫: প্যাকেজ ম্যানেজমেন্ট
+
+### টাস্ক ১: ইনস্টল ও যাচাই
+
+```bash
+sudo apt update
+apt list --upgradable
+apt show tree
+sudo apt install -y tree
+tree ~/lab
+dpkg -L tree
+dpkg -S /usr/bin/ls
+```
+
+### টাস্ক ২: সার্ভিসসহ প্যাকেজ
+
+```bash
+sudo apt install -y nginx
+apt policy nginx
+curl -I http://localhost          # HTTP/1.1 200 OK আসা উচিত
+ls /etc/nginx
+```
+
+### টাস্ক ৩: মোছা
+
+```bash
+sudo apt remove -y nginx
+ls /etc/nginx             # কনফিগ আছে?
+sudo apt purge -y nginx nginx-common
+ls /etc/nginx             # এখন?
+sudo apt autoremove -y
+sudo apt remove -y tree
+```
+
+### চেকপয়েন্ট প্রশ্ন
+
+1. `apt update` আর `apt upgrade`-এর পার্থক্য কী?
+2. `remove` আর `purge`-এর পার্থক্য কী?
+
+<details>
+<summary><b>উত্তর</b></summary>
+
+1. `update` তালিকা রিফ্রেশ করে, `upgrade` প্যাকেজ আপডেট করে।
+2. `remove` কনফিগ রেখে দেয়, `purge` কনফিগও মোছে।
+
+</details>
+
+---
+
+## সেশন ৬: প্রসেস ও রিসোর্স মনিটরিং
+
+### টাস্ক ১: প্রসেস খোঁজা ও বন্ধ করা
+
+```bash
+sleep 600 &
+jobs
+pgrep -a sleep
+kill %1               # অথবা kill <PID>
+pgrep -a sleep
+```
+
+### টাস্ক ২: CPU চাপ তৈরি
+
+```bash
+yes > /dev/null &
+top                   # yes কত % CPU খাচ্ছে? q দিয়ে বের হও
+ps aux --sort=-%cpu | head -5
+pkill -x yes          # অবশ্যই বন্ধ করো
+```
+
+### টাস্ক ৩: রিসোর্স
+
+```bash
+df -h
+free -h
+uptime
+nproc
+sudo du -h --max-depth=1 /var | sort -hr | head
+sudo ss -tulpn
+```
+
+### চেকপয়েন্ট প্রশ্ন
+
+1. `kill` আর `kill -9`-এর পার্থক্য কী?
+2. তোমার সার্ভারে core কয়টি, আর load average কত?
+3. কোন পোর্টে SSH শুনছে?
+
+<details>
+<summary><b>উত্তর</b></summary>
+
+1. `kill` প্রোগ্রামকে গুছিয়ে বন্ধ হওয়ার সুযোগ দেয়, `-9` সাথে সাথে জোর করে বন্ধ করে।
+2. `nproc` ও `uptime` থেকে দেখো।
+3. সাধারণত `22`।
+
+</details>
