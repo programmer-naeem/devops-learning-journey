@@ -96,6 +96,26 @@
 | `uptime`, `nproc` | load / CPU core |
 | `sudo ss -tulpn` | কোন পোর্টে কে শুনছে |
 
+## সার্ভিস (systemd)
+
+| কমান্ড | কাজ |
+|---|---|
+| `systemctl status <s>` | অবস্থা |
+| `sudo systemctl start` / `stop` / `restart` / `reload <s>` | চালু / বন্ধ / রিস্টার্ট / কনফিগ রিলোড |
+| `sudo systemctl enable --now <s>` | এখন ও বুটে চালু |
+| `systemctl --failed` | ফেল করা সার্ভিস |
+| `sudo systemctl daemon-reload` | সার্ভিস ফাইল বদলের পর |
+
+## SSH
+
+| কমান্ড | কাজ |
+|---|---|
+| `ssh-keygen -t ed25519` | key তৈরি |
+| `ssh-copy-id user@host` | public key সার্ভারে দেওয়া |
+| `scp file host:/path` / `rsync -avz` | ফাইল পাঠানো |
+| `ssh -v host` | সমস্যা খোঁজা |
+| `sudo sshd -t` | কনফিগ যাচাই |
+
 ## লগ
 
 | কমান্ড | কাজ |

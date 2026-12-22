@@ -14,9 +14,9 @@
 | ৪ | [ইউজার ও পারমিশন](#সেশন-৪-ইউজার-ও-পারমিশন) | 📝 |
 | ৫ | [প্যাকেজ ম্যানেজমেন্ট](#সেশন-৫-প্যাকেজ-ম্যানেজমেন্ট-apt) (`apt`) | 📝 |
 | ৬ | [প্রসেস ও রিসোর্স মনিটরিং](#সেশন-৬-প্রসেস-ও-রিসোর্স-মনিটরিং) | 📝 |
-| ৭ | systemd ও সার্ভিস ম্যানেজমেন্ট ⭐ | ⬜ |
-| ৮ | SSH বিস্তারিত | ⬜ |
-| ৯ | রিভিশন ও মিনি প্রজেক্ট ("broken server" ঠিক করা) | ⬜ |
+| ৭ | [systemd ও সার্ভিস ম্যানেজমেন্ট ⭐](#সেশন-৭-systemd-ও-সার্ভিস-ম্যানেজমেন্ট-) | 📝 |
+| ৮ | [SSH বিস্তারিত](#সেশন-৮-ssh-বিস্তারিত) | 📝 |
+| ৯ | [রিভিশন ও মিনি প্রজেক্ট ("broken server" ঠিক করা)](#সেশন-৯-রিভিশন-ও-মিনি-প্রজেক্ট) | 📝 |
 
 ✅ শেষ · 📝 নোট তৈরি, প্র্যাকটিস বাকি · ⬜ বাকি
 
@@ -507,3 +507,230 @@ Linux খালি মেমরি cache হিসেবে ব্যবহা�
 4. `sudo ss -tulpn`: অ্যাপ পোর্টে শুনছে?
 5. লগ: `journalctl -u <service> -n 50`
 6. মেমরি শেষ হয়ে প্রসেস হঠাৎ বন্ধ হয়েছে কি না: `sudo dmesg | grep -i "out of memory"`
+
+---
+
+## সেশন ৭: systemd ও সার্ভিস ম্যানেজমেন্ট ⭐
+
+**লক্ষ্য:** সার্ভিস চালু, বন্ধ, রিস্টার্ট করা এবং নিজের অ্যাপকে সার্ভিস বানানো।
+
+**সার্ভিস** মানে পেছনে চলতে থাকা প্রোগ্রাম, যেমন nginx বা তোমার ওয়েব অ্যাপ। **systemd** এগুলো চালায়, ক্র্যাশ করলে আবার চালু করে, আর সার্ভার বুট হলে নিজে থেকে শুরু করে। Windows-এর `services.msc`-এর মতো।
+
+### ৭.১ প্রতিদিনের কমান্ড
+
+```bash
+systemctl status nginx          # চলছে কি না, সাথে শেষ কিছু লগ
+sudo systemctl start nginx      # চালু
+sudo systemctl stop nginx       # বন্ধ
+sudo systemctl restart nginx    # বন্ধ করে আবার চালু
+sudo systemctl reload nginx     # বন্ধ না করে কনফিগ নতুন করে পড়া
+sudo systemctl enable nginx     # বুটের সময় নিজে চালু হবে
+sudo systemctl disable nginx    # বুটের সময় চালু হবে না
+sudo systemctl enable --now nginx   # enable + start একসাথে
+systemctl is-active nginx
+systemctl is-enabled nginx
+systemctl --failed              # কোন কোন সার্ভিস ফেল করে আছে
+```
+
+**`start` মানে এখন চালানো, `enable` মানে বুটে চালানো।** দুটো আলাদা।
+
+nginx-এর কনফিগ বদলালে আগে যাচাই, তারপর reload:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+### ৭.২ লগ: `journalctl`
+
+```bash
+sudo journalctl -u nginx              # একটি সার্ভিসের সব লগ
+sudo journalctl -u nginx -n 50        # শেষ ৫০ লাইন
+sudo journalctl -u nginx -f           # লাইভ
+sudo journalctl -u nginx --since "10 min ago"
+sudo journalctl -p err -b             # এই বুটের সব এরর
+```
+
+### ৭.৩ নিজের সার্ভিস বানানো
+
+ফাইল: `/etc/systemd/system/myapp.service`
+
+```ini
+[Unit]
+Description=My demo web app
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/myapp
+ExecStart=/usr/bin/python3 -m http.server 5000 --bind 127.0.0.1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+| লাইন | মানে |
+|---|---|
+| `After=` | কোনটির পরে চালু হবে |
+| `User=` | কোন ইউজার দিয়ে চলবে (root নয়) |
+| `WorkingDirectory=` | কোন ফোল্ডার থেকে চলবে |
+| `ExecStart=` | চালানোর কমান্ড, পুরো পাথ দিয়ে লেখাই ভালো |
+| `Restart=always` | বন্ধ হয়ে গেলে আবার চালু করবে |
+| `WantedBy=` | `enable` করলে বুটের কোন ধাপে চালু হবে |
+
+সার্ভিস ফাইল তৈরি বা বদলানোর পর:
+
+```bash
+sudo systemctl daemon-reload     # systemd-কে নতুন ফাইল পড়তে বলা
+sudo systemctl enable --now myapp
+systemctl status myapp
+```
+
+ASP.NET Core অ্যাপের বেলায় মূলত `ExecStart=/usr/bin/dotnet /var/www/mysite/MySite.dll` হবে। বিস্তারিত টপিক ৩-এ।
+
+### ৭.৪ সার্ভিস চালু না হলে
+
+1. `systemctl status myapp`
+2. `sudo journalctl -u myapp -n 50`
+3. প্রচলিত কারণ:
+
+| দেখা যায় | সম্ভাব্য কারণ |
+|---|---|
+| `status=203/EXEC` | `ExecStart`-এর পাথ ভুল বা চালানো যায় না |
+| `status=200/CHDIR` | `WorkingDirectory` নেই বা অনুমতি নেই |
+| `status=217/USER` | `User=` এ দেওয়া ইউজার নেই |
+| `Address already in use` | পোর্ট আগে থেকেই ব্যস্ত (`sudo ss -tulpn`) |
+| `Permission denied` | ফাইল বা ফোল্ডারের পারমিশন |
+
+---
+
+## সেশন ৮: SSH বিস্তারিত
+
+**লক্ষ্য:** পাসওয়ার্ড ছাড়া key দিয়ে নিরাপদে লগইন, ফাইল আদান-প্রদান, আর SSH সুরক্ষিত করা।
+
+### ৮.১ Key কীভাবে কাজ করে
+
+দুটি ফাইল তৈরি হয়:
+
+- **private key** (`id_ed25519`): তোমার নিজের কম্পিউটারে থাকে, **কাউকে দেবে না।**
+- **public key** (`id_ed25519.pub`): সার্ভারে রাখা হয়।
+
+public key হলো তালা, private key হলো চাবি।
+
+### ৮.২ Key বানানো ও সার্ভারে দেওয়া
+
+নিজের কম্পিউটারে (সার্ভারে নয়):
+
+```bash
+ssh-keygen -t ed25519 -C "laptop"             # passphrase দেওয়া ভালো
+ssh-copy-id user@10.0.0.5                     # public key সার্ভারে পাঠানো
+ssh user@10.0.0.5
+```
+
+Windows PowerShell-এ `ssh-copy-id` নেই:
+
+```powershell
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh user@10.0.0.5 "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+```
+
+সার্ভারে পারমিশন ঠিক থাকা জরুরি:
+
+```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+```
+
+### ৮.৩ শর্টকাট: `~/.ssh/config`
+
+নিজের কম্পিউটারে:
+
+```
+Host lab
+    HostName 10.0.0.5
+    User devuser
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+এরপর শুধু `ssh lab`।
+
+### ৮.৪ ফাইল পাঠানো ও আনা
+
+```bash
+scp app.zip lab:/tmp/              # পাঠানো
+scp lab:/var/log/syslog .          # আনা
+scp -r publish/ lab:/tmp/publish   # ফোল্ডার
+rsync -avz publish/ lab:/tmp/publish/   # শুধু বদলানো অংশ পাঠায়
+ssh lab "df -h"                    # লগইন না করে একটি কমান্ড
+ssh -L 8080:localhost:5000 lab     # tunnel: নিজের ব্রাউজারে localhost:8080 = সার্ভারের 5000
+```
+
+### ৮.৫ SSH সুরক্ষিত করা
+
+> ⚠️ ভুল করলে সার্ভারে আর ঢুকতে পারবে না। **বর্তমান সেশন খোলা রাখো**, আর নতুন টার্মিনালে key দিয়ে লগইন হচ্ছে নিশ্চিত হওয়ার আগে সেটা বন্ধ করো না।
+
+নতুন ফাইল বানাও:
+
+```bash
+sudo nano /etc/ssh/sshd_config.d/00-hardening.conf
+```
+
+```
+PasswordAuthentication no
+PermitRootLogin no
+```
+
+নামটি `00-` দিয়ে শুরু, কারণ SSH একটি সেটিং **প্রথমবার যে মান পায়** সেটাই রাখে, আর ফাইলগুলো নামের ক্রমে পড়া হয়।
+
+```bash
+sudo sshd -t                        # কনফিগে ভুল আছে কি না
+sudo systemctl restart ssh
+sudo sshd -T | grep -Ei "passwordauth|permitroot"   # আসলে কোন মান কার্যকর
+```
+
+SSH পোর্ট বদলালে আগে ক্লাউডের ও সার্ভারের ফায়ারওয়ালে নতুন পোর্ট খুলতে হবে। Ubuntu 24.04-এ পোর্ট বদলের পর `sudo systemctl daemon-reload && sudo systemctl restart ssh.socket` লাগে।
+
+### ৮.৬ লগইন না হলে
+
+```bash
+ssh -v lab                      # কোথায় আটকাচ্ছে দেখায়
+sudo journalctl -u ssh -n 30    # সার্ভারের দিকের লগ
+```
+
+| এরর | সম্ভাব্য কারণ |
+|---|---|
+| `Permission denied (publickey)` | ভুল ইউজার বা key, অথবা `~/.ssh`-এর পারমিশন |
+| `Connection refused` | SSH চলছে না বা ভুল পোর্ট |
+| `Connection timed out` | ফায়ারওয়াল, ক্লাউডের নিয়ম বা ভুল IP |
+
+---
+
+## সেশন ৯: রিভিশন ও মিনি প্রজেক্ট
+
+**লক্ষ্য:** আগের ৮ সেশন কাজে লাগিয়ে একটি ইচ্ছাকৃতভাবে নষ্ট করা সার্ভার ঠিক করা।
+
+### ৯.১ ট্রাবলশুটিংয়ের নিয়ম
+
+1. **লক্ষণ** লেখো: কী হওয়ার কথা, কী হচ্ছে।
+2. সার্ভিস চলছে? `systemctl status <service>`
+3. পোর্টে শুনছে? `sudo ss -tulpn`
+4. ভেতর থেকে সাড়া দেয়? `curl -I http://localhost:8080`
+5. লগ কী বলছে? `journalctl -u <service>`, `/var/log/nginx/error.log`
+6. কনফিগ ঠিক? `sudo nginx -t`
+7. পারমিশন ঠিক? `namei -l <path>`
+8. **একবারে একটি** জিনিস বদলাও, তারপর আবার পরীক্ষা করো।
+9. কী ভেঙেছিল আর কীভাবে ঠিক করলে, লিখে রাখো।
+
+### ৯.২ দ্রুত রিভিশন
+
+| সমস্যা | প্রথম কমান্ড |
+|---|---|
+| ফাইল খুঁজে পাচ্ছি না | `find` |
+| লগে এরর খুঁজব | `grep -i error` |
+| `Permission denied` | `ls -l`, `namei -l` |
+| প্রোগ্রাম ইনস্টল নেই | `apt install` |
+| সার্ভার স্লো | `df -h`, `free -h`, `top` |
+| সার্ভিস বন্ধ | `systemctl status`, `journalctl -u` |
+| লগইন হচ্ছে না | `ssh -v` |
+
+মিনি প্রজেক্টের ধাপ আছে [exercises.md](exercises.md)-এর সেশন ৯-এ।
