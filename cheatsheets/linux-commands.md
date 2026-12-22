@@ -49,6 +49,53 @@
 | `$(cmd)` | কমান্ডের আউটপুট বসানো |
 | `*`, `?`, `{a,b}` | Wildcard ও brace expansion |
 
+## খোঁজা ও ফিল্টার
+
+| কমান্ড | কাজ |
+|---|---|
+| `find <dir> -name "*.log"` | নাম দিয়ে ফাইল খোঁজা |
+| `find <dir> -type f -mtime +7` | পুরোনো ফাইল |
+| `find <dir> -type f -size +10M` | বড় ফাইল |
+| `grep -in "text" file` | লেখা খোঁজা (লাইন নম্বরসহ) |
+| `grep -r "text" <dir>` | ফোল্ডারের সব ফাইলে খোঁজা |
+| `grep -v "text" file` | যে লাইনে নেই |
+| `a \| b` | a-এর ফলাফল b-তে পাঠানো |
+| `sort \| uniq -c \| sort -nr` | একই লাইন গুনে সাজানো |
+| `cmd > f 2>&1` | ফলাফল ও এরর ফাইলে |
+
+## ইউজার ও পারমিশন
+
+| কমান্ড | কাজ |
+|---|---|
+| `id` | ইউজার ও গ্রুপ |
+| `sudo adduser <u>` | নতুন ইউজার |
+| `sudo usermod -aG <group> <u>` | গ্রুপে যোগ |
+| `chmod 640 file` / `chmod +x file` | পারমিশন বদলানো |
+| `sudo chown -R user:group <dir>` | মালিক বদলানো |
+| `namei -l <path>` | পথের প্রতিটি ধাপের পারমিশন |
+
+## প্যাকেজ (`apt`)
+
+| কমান্ড | কাজ |
+|---|---|
+| `sudo apt update` | তালিকা রিফ্রেশ |
+| `sudo apt upgrade` | প্যাকেজ আপডেট |
+| `sudo apt install <pkg>` | ইনস্টল |
+| `sudo apt remove` / `purge <pkg>` | মোছা / কনফিগসহ মোছা |
+| `apt search`, `apt show`, `apt policy` | খোঁজ ও তথ্য |
+| `dpkg -L <pkg>` / `dpkg -S <file>` | প্যাকেজের ফাইল / ফাইলের প্যাকেজ |
+
+## প্রসেস ও রিসোর্স
+
+| কমান্ড | কাজ |
+|---|---|
+| `ps aux`, `pgrep -a <name>`, `top` | প্রসেস দেখা |
+| `kill <PID>` / `kill -9 <PID>` | বন্ধ / জোর করে বন্ধ |
+| `df -h` / `du -sh <dir>` | ডিস্ক / ফোল্ডারের সাইজ |
+| `free -h` | মেমরি |
+| `uptime`, `nproc` | load / CPU core |
+| `sudo ss -tulpn` | কোন পোর্টে কে শুনছে |
+
 ## লগ
 
 | কমান্ড | কাজ |
